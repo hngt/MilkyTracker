@@ -9,3 +9,11 @@ build-debug/
 # Audio files
 *.wav
 *.wav.asd
+
+# Music workspace (sample packs, songs, renders) lives outside the repo, e.g. ~/Music/Milky
+/samples/
+/tape/
+/myown-tools/
+/myown-material/
+*.flac
+*.mp3
