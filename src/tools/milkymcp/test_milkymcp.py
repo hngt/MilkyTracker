@@ -85,6 +85,22 @@ def write_sine_wav(path, freq=261.63, seconds=0.5, rate=44100):
         w.writeframes(frames)
 
 
+def write_extensible_wav(path, channels=2, bits=24, frames=1000, rate=44100):
+    """WAVE_FORMAT_EXTENSIBLE PCM (tag 0xFFFE) with a JUNK chunk first, like sox/DAW output."""
+    nbytes = bits // 8
+    data = bytearray()
+    for i in range(frames):
+        v = int(0.5 * (2 ** (bits - 1) - 1) * math.sin(2 * math.pi * 440 * i / rate))
+        data += v.to_bytes(nbytes, "little", signed=True) * channels
+    guid = struct.pack("<H", 1) + bytes.fromhex("000000001000800000aa00389b71")
+    fmt = struct.pack("<HHIIHHHHI", 0xFFFE, channels, rate, rate * channels * nbytes,
+                      channels * nbytes, bits, 22, bits, 0) + guid
+    body = b"WAVE" + b"JUNK" + struct.pack("<I", 28) + bytes(28)
+    body += b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(data)) + bytes(data)
+    with open(path, "wb") as f:
+        f.write(b"RIFF" + struct.pack("<I", len(body)) + body)
+
+
 def wav_peak(path):
     with wave.open(path, "rb") as w:
         data = w.readframes(w.getnframes())
@@ -148,6 +164,16 @@ def main():
     # --- build a small song ------------------------------------------------
     sine = os.path.join(tmp, "sine.wav")
     write_sine_wav(sine)
+    # WAVE_FORMAT_EXTENSIBLE 24 bit stereo loads as 16 bit audio, not as raw 8 bit noise
+    ext = os.path.join(tmp, "ext24.wav")
+    write_extensible_wav(ext)
+    s = c.call("sample_load", instrument=1, path=ext)
+    check(s["length"] == 1000 and s["bits"] == 16, s)
+    # an unsupported RIFF variant (4 channels) is an error, never a raw import
+    quad = os.path.join(tmp, "quad.wav")
+    write_extensible_wav(quad, channels=4, bits=16)
+    err = c.call("sample_load", expect_error=True, instrument=1, path=quad)
+    check("unsupported RIFF" in err, err)
 
     c.call("song_new", channels=4, title="sine song")
     s = c.call("sample_load", instrument=1, path=sine)
