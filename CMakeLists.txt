@@ -36,6 +36,7 @@ add_definitions(-DMILKYTRACKER)
 include(GNUInstallDirs)
 
 option(SYNTH "Include milkysynths" ON)
+option(MCP "Build milkymcp, the Model Context Protocol server" ON)
 if(SYNTH)
 	add_definitions(-DSYNTH)
 endif()
@@ -235,6 +236,9 @@ add_subdirectory(src/milkyplay)
 add_subdirectory(src/ppui)
 add_subdirectory(src/tracker)
 add_subdirectory(src/tools/milkycli)
+if(MCP)
+    add_subdirectory(src/tools/milkymcp)
+endif()
 
 # Set MilkyTracker target as startup project in Visual Studio
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT tracker)
