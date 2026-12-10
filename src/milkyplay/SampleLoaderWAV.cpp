@@ -57,31 +57,55 @@ mp_sint32 SampleLoaderWAV::parseFMTChunk(XMFile& f, TWAVHeader& hdr)
 		return MP_LOADER_FAILED;
 	
 	hdr.encodingTag = f.readWord();
-	
-	if (hdr.encodingTag != 0x1 &&
-		hdr.encodingTag != 0x3)
-		return MP_LOADER_FAILED;
-	
 	hdr.numChannels = f.readWord();
-	
-	if (hdr.numChannels < 1 || hdr.numChannels > 2)
-		return MP_LOADER_FAILED;
-	
 	hdr.sampleRate = f.readDword();
 	hdr.bytesPerSecond = f.readDword();
 	hdr.blockAlign = f.readWord();
 	hdr.numBits = f.readWord();
-	
-	if (hdr.numBits != 8 && 
-		hdr.numBits != 16 && 
+
+	mp_uint32 consumed = 16;
+
+	// WAVE_FORMAT_EXTENSIBLE (written e.g. by sox and many DAWs for
+	// > 16 bit or > 2 channel files): the real format is given by the
+	// first two bytes of the SubFormat GUID (1 = PCM, 3 = IEEE float)
+	if (hdr.encodingTag == 0xFFFE)
+	{
+		if (hdr.fmtDataLength < 40)
+			return MP_LOADER_FAILED;
+		f.readWord();						// cbSize
+		f.readWord();						// valid bits per sample (container size is numBits)
+		f.readDword();						// channel mask
+		hdr.encodingTag = f.readWord();		// SubFormat GUID, first 2 bytes
+		for (mp_sint32 i = 0; i < 14; i++)	// rest of the GUID
+			f.readByte();
+		consumed = 40;
+	}
+
+	if (hdr.encodingTag != 0x1 &&
+		hdr.encodingTag != 0x3)
+		return MP_LOADER_FAILED;
+
+	if (hdr.numChannels < 1 || hdr.numChannels > 2)
+		return MP_LOADER_FAILED;
+
+	if (hdr.numBits != 8 &&
+		hdr.numBits != 16 &&
 		hdr.numBits != 24 &&
 		hdr.numBits != 32)
 		return MP_LOADER_FAILED;
-	
-	// skip rest of format structure if greater than 16
-	for (mp_uint32 i = 0; i < hdr.fmtDataLength - 16; i++)
+
+	// float data is only supported as 32 bit
+	if (hdr.encodingTag == 0x3 && hdr.numBits != 32)
+		return MP_LOADER_FAILED;
+
+	// skip rest of format structure
+	for (mp_uint32 i = consumed; i < hdr.fmtDataLength; i++)
 		f.readByte();
-	
+
+	// chunks are word aligned
+	if (hdr.fmtDataLength & 1)
+		f.readByte();
+
 	return MP_OK;
 }
 
